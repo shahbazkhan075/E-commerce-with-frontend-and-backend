@@ -4,11 +4,13 @@ import { IoFootsteps } from "react-icons/io5";
 import axios from "axios";
 import Swal from "sweetalert2";
 import Cookies from 'js-cookie'
+import { toast } from "react-toastify";
 
 const Login = () => {
 
   const navigate = useNavigate();
 
+  const [error, setErrors] = useState({})
   const [formData, setFormData] = useState({
     email: '',
     password: ''
@@ -20,72 +22,80 @@ const Login = () => {
       ...formData,
       [name]: value
     });
+    setErrors((prev) => ({ ...prev, [name]: '' }))
   };
 
   const login = async () => {
-    try {
-      const { email, password } = formData;
-      if (/\s/.test(password)) {
-        Swal.fire({
-          icon: 'warning',
-          title: 'Invalid Password',
-          text: 'Password should not contain spaces!',
-        });
-        return;
-      }
+     const { email, password } = formData;
 
+      let newErrors = {};
+
+      //  Password Space Validation
+      if (/\s/.test(password)) newErrors.password = 'Password should not contain spaces!'
+      //  Email Validation
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email)) {
+      if (!emailRegex.test(email)) newErrors.email='Please enter a valid email address!'
+
+      if(Object.keys(newErrors).length>0){
+        setErrors(newErrors)
+        return;
+      }
+    try {
+      const response = await axios.post('http://localhost:4000/api/auth/login', {
+        email,
+        password
+      });
+
+      if (response.data.data.status !== "active") {
         Swal.fire({
-          icon: 'warning',
-          title: 'Invalid Email',
-          text: 'Please enter a valid email address!',
+          icon: "warning",
+          text: " Account Deactivated Please contact Admin!",
         });
         return;
       }
+      const { token, data } = response.data;
+      const { _id, role } = data;
 
-      const response = await axios.post('http://localhost:4000/api/auth/login', { email, password });
-      console.log(response.data.data._id);
-      
-      const token = response.data.token;
+      console.log("User ID:", _id);
+
+      //  Token Save
       if (token) {
-        Cookies.set('userInfo', JSON.stringify(token), { expires: 1 })
-        localStorage.setItem("userId", response.data.data._id);
+        Cookies.set("userInfo", token, { expires: 1 });
+        localStorage.setItem("userId", _id);
       }
 
-      if (response.data.data.role === 'user') {
-        navigate('/')
-        Swal.fire({
-          icon: 'success',
-          title: 'User Login Successful 🎉',
-          confirmButtonColor: '#3085d6',
-        });
-      } else if (response.data.data.role === 'admin') {
-        navigate('/adminPanel')
-        Swal.fire({
-          icon: 'success',
-          title: 'Admin Login Successful 🎉',
-          confirmButtonColor: '#3085d6',
-        });
-      }else{
-         Swal.fire({
-          icon: 'warning',
-          title: ' Login Failed 🎉',
-          confirmButtonColor: '#3085d6',
-        });
+
+
+      //  Role-Based Routing
+      if (role === "user") {
+        toast.success('User Login Successfully')
+        navigate("/");
       }
 
+      else if (role === "admin") {
+        toast.success('Admin Login Successfully')
+        navigate("/adminPanel")
+      }
+
+      else {
+        Swal.fire({
+          icon: "warning",
+          title: "Login Failed",
+          text: "Invalid role!",
+        });
+      }
 
     } catch (error) {
       console.error("Login Error:", error.response?.data || error.message);
+
       Swal.fire({
         icon: 'error',
         title: 'Login Failed 😞',
         text: error.response?.data?.message || "Something went wrong while logging in!",
-        confirmButtonColor: '#d33',
       });
     }
   };
+
 
   return (
     <div className="flex min-h-screen">
@@ -128,6 +138,7 @@ const Login = () => {
                 onChange={handleChange}
                 className="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
+              {error.email && <p className="text-red-500 text-sm mt-1">{error.email}</p>}
             </div>
 
             <div>
@@ -142,6 +153,7 @@ const Login = () => {
                 className="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none"
                 required
               />
+              {error.password && <p className="text-red-500 text-sm mt-1">{error.password}</p>}
             </div>
 
             <button

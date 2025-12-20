@@ -38,6 +38,7 @@ const getAllCategory = async (req, res) => {
     }
 }
 
+
 const deleteCategory = async (req, res) => {
     try {
         const _id = req.params.id;

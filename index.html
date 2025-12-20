@@ -1,31 +1,26 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Document</title>
-    <style>
-        .a{
-            width: 100%;
-            color: red;
-        }
-        
-        .b{
-            color: green;
-            text-align: center;
-            width: 50%;
-        }
-        .c{
-            color: yellow;
-            text-align: center;
-            width: 50%;
-        }
-    </style>
 </head>
+
 <body>
-    <div class="a">
-        <div class="b">Lorem ipsum, dolor sit amet consectetur adipisicing elit. Vero deleniti eum alias !</div>
-        <p class="c">Lorem ipsum dolor sit amet consectetur adipisicing elit. Cum molestias necessitatibus saepe, illum itaque cumque laboriosam rem ipsam provident eum rerum minima dignissimos iste pariatur accusamus quas voluptatem repellat consectetur totam, quos nam, odit animi ipsum. Ab exercitationem rerum quod! Odio officiis ullam, necessitatibus neque repudiandae itaque! Dolorum consequuntur deleniti dolore voluptatem non. Sunt magni enim amet laudantium, cum quod id fugiat voluptate, a distinctio nihil culpa est quis doloribus quidem? Tempore, similique non nihil impedit in at optio, quaerat nobis corrupti repellendus, eaque excepturi iure voluptatem vel nemo numquam? Inventore illo modi obcaecati facere sed laboriosam nam accusamus impedit.</p>
-    </div>
+
+  
+<ul  class="main"></ul>
+    <script>
+        const main=document.querySelector('.main');
+    
+        let custOrder = ["hii", "mango", "orange"];
+        html = "";
+        for (var i of custOrder) {
+            html += `<li>${i}</li><br>`;
+            }
+            main.innerHTML=html;
+    </script>
 </body>
+
 </html>

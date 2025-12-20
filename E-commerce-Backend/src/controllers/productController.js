@@ -27,7 +27,13 @@ const addProducts = async (req, res) => {
 
 const getAllProducts = async (req, res) => {
     try {
-        const allProducts = await productModel.find();
+         const page=parseInt(req.query.page)||1;
+         const limit=10;
+         const totalProducts=await productModel.countDocuments();
+         const totalPages=Math.ceil(totalProducts/limit);
+         const nextPage=page<totalPages?page+1:null;
+
+        const allProducts = await productModel.find().skip((page-1)*limit).limit(limit);
         if (!allProducts) {
             return res.status(404).json({
                 status: 404,
@@ -36,7 +42,11 @@ const getAllProducts = async (req, res) => {
         }
         res.status(200).json({
             status: 200,
-            products: allProducts
+            products: allProducts,
+            page,
+            nextPage,
+            totalPages,
+            totalProducts
         })
     } catch (error) {
         return res.status(500).json({
@@ -46,22 +56,15 @@ const getAllProducts = async (req, res) => {
     }
 }
 
-const getProductsById = async (req, res) => {
+const getProductsCategoryId = async (req, res) => {
   try {
-    const productId = req.params.id;
+    const categoryId = req.params.id;
 
-    const product = await productModel.findById(productId);
-
-    if (!product) {
-      return res.status(404).json({
-        status: 404,
-        message: 'Product not found'
-      });
-    }
+    const products = await productModel.find({ categoryId: categoryId });
 
     return res.status(200).json({
       status: 200,
-      product
+      products
     });
 
   } catch (error) {
@@ -71,6 +74,7 @@ const getProductsById = async (req, res) => {
     });
   }
 };
+
 
 const updateProducts = async (req, res) => {
     try {
@@ -123,4 +127,4 @@ const deleteProduct = async (req, res) => {
         })
     }
 }
-export { addProducts, getAllProducts, updateProducts, deleteProduct,getProductsById }
+export { addProducts, getAllProducts, updateProducts, deleteProduct,getProductsCategoryId }

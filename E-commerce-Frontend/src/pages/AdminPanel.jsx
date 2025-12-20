@@ -1,5 +1,12 @@
-
-
+import {
+    LineChart,
+    Line,
+    XAxis,
+    YAxis,
+    Tooltip,
+    CartesianGrid,
+    ResponsiveContainer,
+} from "recharts";
 import React, { useEffect, useState } from "react";
 import {
     FaUsers,
@@ -15,9 +22,13 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import { BsBagDashFill } from "react-icons/bs";
+import { useCart } from "../context/CartContext";
+import { ArrowTrendingUpIcon } from '@heroicons/react/24/outline';
+
 
 const AdminPanel = () => {
     const [activeMenu, setActiveMenu] = useState("users");
+    const { clearCart } = useCart()
     const navigate = useNavigate();
 
     // Sidebar menu
@@ -99,27 +110,31 @@ const AdminPanel = () => {
     };
 
     const addProduct = async () => {
-        const { name, description, price, stock, categoryId, image } = productData;
+    try {
+        const fd = new FormData();
+        fd.append("name", productData.name);
+        fd.append("description", productData.description);
+        fd.append("price", productData.price);
+        fd.append("stock", productData.stock);
+        fd.append("categoryId", productData.categoryId);
 
-        if (!name || !description || !price || !stock || !categoryId || !image) {
-            return Swal.fire("Error", "All fields required", "warning");
+        if (productData.image) {
+            fd.append("images", productData.image);  // file object
         }
 
-        try {
-            const fd = new FormData();
-            Object.keys(productData).forEach((key) => fd.append(key, productData[key]));
+        const res = await axios.post("http://localhost:4000/api/products", fd);
 
-            const res = await axios.post("http://localhost:4000/api/products", fd);
+        // Assuming backend returns "product"
+        setAllProduct((prev) => [...prev, res.data.product]);
 
-            setAllProduct((prev) => [...prev, res.data.products]);
-            resetProductForm();
-            getAllProducts();
+        resetProductForm();
+        Swal.fire("Success", "Product added!", "success");
 
-            Swal.fire("Success", "Product added!", "success");
-        } catch (error) {
-            Swal.fire("Error", "Failed to add product", "error");
-        }
-    };
+    } catch (error) {
+        Swal.fire("Error", "Failed to add product", "error");
+    }
+};
+
 
     const resetProductForm = () => {
         setProductData({
@@ -244,11 +259,24 @@ const AdminPanel = () => {
         setFilterOrder(filtered);
     };
 
+   const clearFilter = () => {
+      setOrderUser({name: "", userId: ""});
+      setFilterOrder([...orders]);
+   };
+
+    const [page,setPage]=useState(1);
+    const[nextPage,setNextPage]=useState(null);
+    const[totalPages,setTotalPages]=useState(1);
+
     const fetchOrders = async () => {
         try {
-            const res = await axios.get("http://localhost:4000/api/orders");
+            const res = await axios.get(`http://localhost:4000/api/orders?page=${page}`);
             setOrders(res.data.orders || []);
             setFilterOrder(res.data.orders || []);
+            setPage(res.data.page);
+            setNextPage(res.data.nextPage);
+            setTotalPages(res.data.totalPages);
+
         } catch {
             Swal.fire("Error", "Failed to load orders", "error");
         }
@@ -256,27 +284,129 @@ const AdminPanel = () => {
 
 
     const updateOrderStatus = async (orderId, status) => {
-         const newStatus =
-                status === 'Pending' ? 'Shipped' :
-                status === 'Shipped' ? 'Delivered' :
-                status === 'Delivered' ? 'Delivered' :
-                status;
+        const newStatus =
+            status === 'Pending' ? 'Shipped' :
+            status === 'Shipped' ? 'Delivered' :
+            status === 'Delivered' ? 'Delivered' :
+            status;
         try {
-           const response=await axios.put(`http://localhost:4000/api/orders/${orderId}`,{status:newStatus})
-           setOrders((prev)=>
-             prev.map((o)=>(o._id===orderId?{...o,status:newStatus}:o)))
-           Swal.fire("Success", "Status updated", "success");
+            const response = await axios.put(`http://localhost:4000/api/orders/${orderId}`, { status: newStatus })
+            setOrders((prev) =>
+                prev.map((o) => (o._id === orderId ? { ...o, status: newStatus } : o)))
+            Swal.fire("Success", "Status updated", "success");
         } catch (error) {
-             Swal.fire("Error", "Failed to update status", "error");
+            Swal.fire("Error", "Failed to update status", "error");
         }
     }
+
+
+    // ================================ reports ======================
+
+    const [summary, setSummary] = useState({});
+    const [totalSalesByDate, setTotalSalesByDate] = useState([]);
+    const [totalSalesByMonth, setTotalSalesByMonth] = useState([]);
+
+
+    const [selectReport, setSelectReport] = useState('')
+
+    const handleSelect = (e) => {
+        setSelectReport(e.target.value)
+    }
+
+    const getSalesReport = async () => {
+        try {
+            const response = await axios.get('http://localhost:4000/api/admin/reports');
+            console.log(response.data);
+
+            setSummary(response.data.summary || {});
+            const formattedDaily = response.data.dailySales.map(item => ({
+                date: item._id,
+                sales: item.totalOrders,
+                revenue: item.totalRevenue,
+            }));
+            setTotalSalesByDate(formattedDaily)
+
+            const formatSalesByMonth = response.data.monthlySales.map(item => ({
+                date: item._id,
+                sales: item.totalOrders,
+                revenue: item.totalRevenue
+            }))
+            setTotalSalesByMonth(formatSalesByMonth);
+
+        } catch (error) {
+            Swal.fire("Error", "Failed to get sales reports", "error");
+        }
+    };
+
+
+    const downloadReport = async () => {
+        try {
+            const currentDate = new Date().toISOString().split('T')[0];
+
+            // Prepare CSV content with simple text
+            let csvContent = "Sneaker Adda - Sales Report\n";
+            csvContent += `Generated on: ${new Date().toLocaleDateString()}\n\n`;
+
+            // Summary Section
+            csvContent += "SUMMARY\n";
+            csvContent += `Total Revenue,${summary.totalRevenue || 0}\n`;
+            csvContent += `Total Orders,${summary.totalOrders || 0}\n`;
+            csvContent += `Total Sales Quantity,${summary.totalSalesQuantity || 0}\n\n`;
+
+            if (selectReport === "date") {
+                // Daily Sales Section
+                if (totalSalesByDate.length > 0) {
+                    csvContent += "DAILY SALES\n";
+                    csvContent += "Date,Orders,Revenue\n";
+                    totalSalesByDate.forEach(item => {
+                        csvContent += `${item.date},${item.sales},${item.revenue}\n`;
+                    });
+                    csvContent += "\n";
+                }
+            }else if(selectReport==="month"){
+                    // Monthly Sales Section
+            if (totalSalesByMonth.length > 0) {
+                csvContent += "MONTHLY SALES\n";
+                csvContent += "Month,Orders,Revenue\n";
+                totalSalesByMonth.forEach(item => {
+                    csvContent += `${item.date},${item.sales},${item.revenue}\n`;
+                });
+            }
+
+            }else{
+                return alert('select any one')
+            }
+
+            // Create CSV with proper encoding
+            const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+
+            link.setAttribute('href', url);
+            link.setAttribute('download', `sneaker-adda-sales-report-${currentDate}.csv`);
+
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+        } catch (error) {
+            console.error('Download error:', error);
+            Swal.fire({
+                icon: 'error',
+                title: 'Download Failed',
+                text: 'Failed to download the report. Please try again.'
+            });
+        }
+    };
+
     // ========================= FIRST LOAD ===========================
     useEffect(() => {
         getAllCategory();
         getAllProducts();
         getAllUsers();
-        fetchOrders();
-    }, []);
+        fetchOrders(page);
+        getSalesReport()
+    }, [page]);
 
     // ========================= LOGOUT ===========================
     const logout = () => {
@@ -287,7 +417,9 @@ const AdminPanel = () => {
         }).then((r) => {
             if (r.isConfirmed) {
                 Cookies.remove("userInfo");
-                navigate("/login");
+                localStorage.removeItem('userId')
+                clearCart();
+                navigate("/");
             }
         });
     };
@@ -308,8 +440,8 @@ const AdminPanel = () => {
                             key={item.id}
                             onClick={() => setActiveMenu(item.id)}
                             className={`flex items-center gap-3 px-4 py-2 rounded-lg cursor-pointer 
-                                ${activeMenu === item.id ? "bg-blue-600" : "hover:bg-gray-700"}
-                            `}
+                            ${activeMenu === item.id ? "bg-blue-600" : "hover:bg-gray-700"}
+                        `}
                         >
                             {item.icon}
                             <span>{item.label}</span>
@@ -328,8 +460,6 @@ const AdminPanel = () => {
             {/* Main */}
             <main className="flex-1 ml-64 p-10 overflow-y-auto">
                 <div className="bg-white shadow-lg rounded-xl p-8">
-
-
                     {/* ================= USERS ================= */}
                     {activeMenu === "users" && (
                         <div>
@@ -356,11 +486,11 @@ const AdminPanel = () => {
                                                     <span
                                                         onClick={() => changeUserStatus(u._id, u.status)}
                                                         className={`px-3 py-1 rounded-full cursor-pointer 
-                                                            ${u.status === "active"
+                                                        ${u.status === "active"
                                                                 ? "bg-green-200 text-green-700"
                                                                 : "bg-red-200 text-red-700"
                                                             }
-                                                        `}
+                                                    `}
                                                     >
                                                         {u.status}
                                                     </span>
@@ -389,7 +519,6 @@ const AdminPanel = () => {
                             {/* PRODUCT FORM */}
                             <div className="bg-white shadow p-6 rounded-xl max-w-4xl mx-auto">
                                 <div className="grid grid-cols-3 gap-6">
-
                                     <div>
                                         <label>Name</label>
                                         <input
@@ -545,10 +674,169 @@ const AdminPanel = () => {
 
                     {/* ================= REPORTS ================= */}
                     {activeMenu === "reports" && (
-                        <div>
-                            <h2 className="text-2xl font-semibold mb-4">Reports & Analytics</h2>
-                            <button className="bg-blue-600 text-white px-4 py-2 rounded flex items-center gap-2">
-                                <FaDownload /> Download Report
+                        <div className="p-6">
+                            {/* Header */}
+                            <div className="mb-8">
+                                <h2 className="text-3xl font-bold text-gray-800 mb-2">Reports & Analytics</h2>
+                                <p className="text-gray-600">Track your business performance and insights</p>
+                            </div>
+
+                            {/* Summary Cards */}
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                                <div className="bg-gradient-to-br from-blue-500 to-blue-600 p-6 rounded-2xl shadow-lg transform hover:scale-105 transition-all duration-300">
+                                    <div className="text-white">
+                                        <div className="flex items-center justify-between mb-3">
+                                            <span className="text-blue-100 text-sm font-medium">Total Revenue</span>
+                                            <div className="w-8 h-8 bg-blue-400 rounded-full flex items-center justify-center">
+                                                <span className="text-white">₹</span>
+                                            </div>
+                                        </div>
+                                        <p className="text-2xl font-bold">₹{(summary.totalRevenue).toFixed(2)}</p>
+                                        <div className="w-full bg-blue-400 h-1 rounded-full mt-3">
+                                            <div className="bg-white h-1 rounded-full w-3/4"></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="bg-gradient-to-br from-red-500 to-red-600 p-6 rounded-2xl shadow-lg transform hover:scale-105 transition-all duration-300">
+                                    <div className="text-white">
+                                        <div className="flex items-center justify-between mb-3">
+                                            <span className="text-red-100 text-sm font-medium">Total Orders</span>
+                                            <div className="w-8 h-8 bg-red-400 rounded-full flex items-center justify-center">
+                                                <BsBagDashFill />
+                                            </div>
+                                        </div>
+                                        <p className="text-2xl font-bold">{summary.totalOrders}</p>
+                                        <div className="w-full bg-red-400 h-1 rounded-full mt-3">
+                                            <div className="bg-white h-1 rounded-full w-2/3"></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="bg-gradient-to-br from-green-500 to-green-600 p-6 rounded-2xl shadow-lg transform hover:scale-105 transition-all duration-300">
+                                    <div className="text-white">
+                                        <div className="flex items-center justify-between mb-3">
+                                            <span className="text-green-100 text-sm font-medium">Total Sales</span>
+                                            <div className="w-8 h-8 bg-green-400 rounded-full flex items-center justify-center">
+                                                <ArrowTrendingUpIcon className="w-6 h-6 text-white" />
+
+                                            </div>
+                                        </div>
+                                        <p className="text-2xl font-bold">{summary.totalSalesQuantity}</p>
+                                        <div className="w-full bg-green-400 h-1 rounded-full mt-3">
+                                            <div className="bg-white h-1 rounded-full w-4/5"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Report Selector */}
+                            <div className="flex justify-between items-center mb-8 p-6 bg-gray-50 rounded-2xl shadow-sm">
+                                <div>
+                                    <h3 className="text-xl font-semibold text-gray-800">Sales Analytics</h3>
+                                    <p className="text-gray-600 text-sm">Visualize your sales performance over time</p>
+                                </div>
+                                <div className="relative">
+                                    <select
+                                        className="
+          border border-gray-200 p-3 px-6 rounded-xl 
+          shadow-sm bg-white text-gray-800 focus:outline-none 
+          focus:ring-2 focus:ring-blue-500 focus:border-blue-500 
+          transition-all cursor-pointer appearance-none
+          font-medium pr-10
+        "
+                                        value={selectReport}
+                                        onChange={handleSelect}
+                                    >
+                                        <option value="">Get Reports By</option>
+                                        <option value="date">Get Sales By Date</option>
+                                        <option value="month">Get Sales By Month</option>
+                                    </select>
+
+                                </div>
+                            </div>
+
+                            {/* Chart Section */}
+                            <div className="bg-white p-6 rounded-2xl shadow-lg border border-gray-100 mb-6">
+                                <div className="flex items-center justify-between mb-6">
+                                    <h3 className="text-lg font-semibold text-gray-800">
+                                        {selectReport === 'date' ? 'Daily Sales Trend' :
+                                            selectReport === 'month' ? 'Monthly Sales Trend' : 'Sales Overview'}
+                                    </h3>
+                                    <div className="flex items-center gap-4 text-sm">
+                                        <div className="flex items-center gap-2">
+                                            <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
+                                            <span className="text-gray-600">Sales Quantity</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <div className="w-3 h-3 bg-red-500 rounded-full"></div>
+                                            <span className="text-gray-600">Revenue</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="h-80">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <LineChart data={selectReport === 'date' ? totalSalesByDate : totalSalesByMonth}>
+                                            <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                                            <XAxis
+                                                dataKey="date"
+                                                stroke="#666"
+                                                fontSize={12}
+                                                tickLine={false}
+                                            />
+                                            <YAxis
+                                                stroke="#666"
+                                                fontSize={12}
+                                                tickLine={false}
+                                            />
+                                            <Tooltip
+                                                contentStyle={{
+                                                    backgroundColor: 'white',
+                                                    border: 'none',
+                                                    borderRadius: '12px',
+                                                    boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
+                                                }}
+                                            />
+                                            <Line
+                                                type="monotone"
+                                                dataKey="sales"
+                                                stroke="#2563eb"
+                                                strokeWidth={3}
+                                                dot={{ fill: '#2563eb', strokeWidth: 2, r: 4 }}
+                                                activeDot={{ r: 6, stroke: '#2563eb', strokeWidth: 2 }}
+                                            />
+                                            <Line
+                                                type="monotone"
+                                                dataKey="revenue"
+                                                stroke="#ef4444"
+                                                strokeWidth={3}
+                                                dot={{ fill: '#ef4444', strokeWidth: 2, r: 4 }}
+                                                activeDot={{ r: 6, stroke: '#ef4444', strokeWidth: 2 }}
+                                            />
+                                        </LineChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </div>
+
+                            {/* Download Button */}
+                            <button
+                                onClick={downloadReport}
+                                className="
+    bg-gradient-to-r from-blue-600 to-blue-700 
+    text-white px-6 py-3 rounded-xl 
+    flex items-center gap-3 
+    shadow-lg hover:shadow-xl 
+    transform hover:scale-105 
+    transition-all duration-300 
+    font-semibold
+    hover:from-blue-700 hover:to-blue-800
+    disabled:opacity-50 disabled:cursor-not-allowed
+  "
+                                disabled={!summary.totalRevenue} // Disable if no data
+                            >
+                                <FaDownload className="w-4 h-4" />
+                                Download Report
                             </button>
                         </div>
                     )}
@@ -602,6 +890,7 @@ const AdminPanel = () => {
 
                     {/* ================= ORDERS ================= */}
                     {activeMenu === "order" && (
+                        <>
                         <div className="bg-gray-50 min-h-screen p-6">
                             <div className="max-w-6xl mx-auto">
                                 {/* Header */}
@@ -662,9 +951,6 @@ const AdminPanel = () => {
                                                                     alt="Product"
                                                                     className="w-20 h-20 lg:w-24 lg:h-24 object-cover rounded-lg border-2 border-gray-100"
                                                                 />
-                                                                {/* <div className="absolute -top-2 -right-2 bg-blue-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold">
-                        {item.products[0]?.quantity}
-                      </div> */}
                                                             </div>
                                                         </div>
 
@@ -701,22 +987,24 @@ const AdminPanel = () => {
                                                                     year: 'numeric'
                                                                 })}
                                                             </p>
-                                                            <span onClick={()=>updateOrderStatus(item._id,item.status)} className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${item.status === 'Delivered'
-                                                                    ? 'bg-green-100 text-green-800'
-                                                                    : item.status === 'Shipped'
-                                                                    ? 'bg-blue-100 text-blue-800'
-                                                                    : item.status === 'Pending'
-                                                                    ? 'bg-yellow-100 text-yellow-800'
-                                                                    : item.status === 'Cancelled'
-                                                                    ? 'bg-red-100 text-red-800'
-                                                                    : 'bg-gray-100 text-gray-800'
-                                                                }`}>
+                                                            <span
+                                                                onClick={() => updateOrderStatus(item._id, item.status)}
+                                                                className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${item.status === 'Delivered'
+                                                                        ? 'bg-green-100 text-green-800'
+                                                                        : item.status === 'Shipped'
+                                                                            ? 'bg-blue-100 text-blue-800'
+                                                                            : item.status === 'Pending'
+                                                                                ? 'bg-yellow-100 text-yellow-800'
+                                                                                : item.status === 'Cancelled'
+                                                                                    ? 'bg-red-100 text-red-800'
+                                                                                    : 'bg-gray-100 text-gray-800'
+                                                                    }`}
+                                                            >
                                                                 {item.status}
                                                             </span>
                                                         </div>
                                                     </div>
                                                 </div>
-
                                             </div>
                                         ))}
                                     </div>
@@ -733,10 +1021,7 @@ const AdminPanel = () => {
                                             </p>
                                             {orderUser.name && (
                                                 <button
-                                                    onClick={() => {
-                                                        // Clear filter logic here
-                                                        setOrderUser({ name: '' });
-                                                    }}
+                                                    onClick={clearFilter}
                                                     className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-md font-medium transition-colors"
                                                 >
                                                     Clear Filter
@@ -747,11 +1032,42 @@ const AdminPanel = () => {
                                 )}
                             </div>
                         </div>
+<div className="flex justify-center mt-5 mb-10 gap-3 ">
+
+  {/* Previous Button */}
+  <button
+    disabled={page === 1}
+    onClick={() => setPage(page - 1)}
+    className={`px-4 py-2 rounded-lg border 
+    ${page === 1 ? "bg-gray-300 cursor-not-allowed" : "bg-blue-950 text-white"}`}
+  >
+    Previous
+  </button>
+
+  {/* Current Page Indicator */}
+  <span className="font-bold text-lg">
+    Page {page} of {totalPages}
+  </span>
+
+  {/* Next Button */}
+  <button
+    disabled={!nextPage}
+    onClick={() => setPage(nextPage)}
+    className={`px-4 py-2 rounded-lg border 
+    ${!nextPage ? "bg-gray-300 cursor-not-allowed" : "bg-blue-950 text-white"}`}
+  >
+    Next
+  </button>
+
+</div>
+                        </>
                     )}
+                    
                 </div>
+                
             </main>
         </div>
     );
-};
+}
 
 export default AdminPanel;

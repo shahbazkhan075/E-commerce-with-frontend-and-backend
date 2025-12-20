@@ -4,12 +4,13 @@ import { RiAccountCircleFill } from "react-icons/ri";
 import { IoCart } from "react-icons/io5";
 import { Link, useNavigate } from "react-router-dom";
 import Cookies from 'js-cookie'
+import Swal from "sweetalert2";
 // ⭐ Import Global Cart Context
 import { useCart } from "../context/CartContext";
 
-const Navbar = () => {
+const Navbar = ({setSearchText}) => {
 
-  const { cartItems } = useCart();
+  const { cartItems, clearCart } = useCart();
 
   const [showSearch, setShowSearch] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -20,21 +21,25 @@ const Navbar = () => {
   const token = Cookies.get("userInfo");
   const isLoggedIn = !!token;
 
-  // Auto-close dropdown
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (menuRef.current && !menuRef.current.contains(event.target)) {
-        setShowProfileMenu(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+
+  const searchDisable=()=>{
+    setShowSearch(false)
+    setSearchText('')
+  }
 
   const logout = () => {
-    Cookies.remove("userInfo");    
-    localStorage.removeItem("userId"); 
-    navigate("/login");
+    Swal.fire({
+      title: "Logout?",
+      icon: "warning",
+      showCancelButton: true,
+    }).then((r) => {
+      if (r.isConfirmed) {
+        Cookies.remove("userInfo");
+        localStorage.removeItem('userId')
+        clearCart();
+        navigate("/");
+      }
+    });
   };
 
 
@@ -56,8 +61,12 @@ const Navbar = () => {
               <Link to="/">HOME</Link>
             </li>
             <li className="cursor-pointer hover:text-blue-600 transition">
-              <Link to="/category">CATEGORIES</Link>
+              <Link to="/category">ABOUT</Link>
             </li>
+            <li className="cursor-pointer hover:text-blue-600 transition">
+              <Link to="/category">CONTACT US</Link>
+            </li>
+
           </ul>
 
           {/* Right Side Icons */}
@@ -79,7 +88,7 @@ const Navbar = () => {
                     {isLoggedIn ? (
                       <>
                         <li className="px-4 py-2 hover:bg-gray-100 cursor-pointer">
-                          <Link to="/profile">My Profile</Link>
+                          <Link to="/myAccount">My Profile</Link>
                         </li>
 
                         <li className="px-4 py-2 hover:bg-gray-100 cursor-pointer">
@@ -152,9 +161,10 @@ const Navbar = () => {
                   placeholder="Search for Products, Brands and More"
                   className="ml-2 bg-transparent outline-none text-sm w-full"
                   autoFocus
+                  onChange={(e) => setSearchText(e.target.value)}
                 />
                 <button
-                  onClick={() => setShowSearch(false)}
+                  onClick={searchDisable}
                   className="ml-3 text-gray-500 hover:text-red-500 font-semibold"
                 >
                   ✕

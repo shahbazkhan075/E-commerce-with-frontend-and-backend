@@ -13,7 +13,11 @@ dbConnect()
 
 app.use(express.json())
 app.use('/images', express.static('images'));
-app.use(cors())
+app.use(cors({
+  origin: "http://localhost:5173",
+  credentials: true
+}));
+
 
 app.use('/api/auth',authRoutes)
 app.use('/api/category',categoryRoutes)

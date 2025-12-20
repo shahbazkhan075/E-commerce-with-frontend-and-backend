@@ -13,8 +13,9 @@ const productSchema=mongoose.Schema({
         required:true
     },
     stock:{
-        type:Number,
-        required:true
+        type: Number,
+        default: 0,                 
+        min: [0, "Stock cannot be negative"]
     },
     categoryId:{
         type:mongoose.Schema.Types.ObjectId,
@@ -28,7 +29,7 @@ const productSchema=mongoose.Schema({
 
 productSchema.pre('save',async function(next){
     try {
-        if(!this.name || !this.description || !this.price || !this.stock || !this.categoryId || !this.image){
+        if(!this.name || !this.description || !this.price || !this.categoryId || !this.image){
             const err=new Error('all fields are required');
             return next(err)
         }

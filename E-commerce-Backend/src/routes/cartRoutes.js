@@ -1,8 +1,10 @@
 import express from 'express';
-import { addToCart, deleteCart, getCartByUserId, removeFromCart } from '../controllers/cartControler.js';
+import { addToCart, deleteAll, deleteCart, getCartByUserId, removeFromCart } from '../controllers/cartControler.js';
 const cartRouter=express.Router();
 cartRouter.route('/').post(addToCart)
 cartRouter.route('/:id').get(getCartByUserId)
-cartRouter.route('/:id').delete(removeFromCart)
-cartRouter.route('/:cartId').delete(deleteCart)
+cartRouter.delete('/remove/:id', removeFromCart);
+cartRouter.delete('/delete/:cartId', deleteCart);
+cartRouter.delete('/deleteAll/:id', deleteAll);
+
 export default cartRouter;

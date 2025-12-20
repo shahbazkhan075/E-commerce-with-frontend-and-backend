@@ -1,13 +1,14 @@
 import Swal from "sweetalert2";
 import axios from "axios";
 import { createContext, useContext, useEffect, useState } from "react";
+import { toast } from "react-toastify";
 
 const CartContext = createContext();
 
 export const CartProvider = ({ children }) => {
   const [cartItems, setCartItems] = useState([]);
 
-  const userId = localStorage.getItem("userId");
+  const [userId, setUserId] = useState(localStorage.getItem("userId"));
 
   // SweetAlert configuration
   const showAlert = (icon, title, text, confirmButtonText = "OK") => {
@@ -22,19 +23,20 @@ export const CartProvider = ({ children }) => {
 
   const showSuccess = (message) => showAlert("success", "Success!", message);
   const showError = (message) => showAlert("error", "Error!", message);
-  const showWarning = (message) => showAlert("warning", "Warning!", message);
-  const showInfo = (message) => showAlert("info", "Information", message);
 
   // Add Item to Cart
   const addToCart = async (product) => {
-    console.log(userId);
+    if (!userId) {
+      return alert('please login first')
+    }
+    console.log(product.productId);
     try {
       const newCart = {
         name: product.name,
         description: product.description,
         price: product.price,
         quantity: 1,
-        productId: product._id,
+        productId:product.productId || product._id ,
         userId,
         cartImage: product.image
       };
@@ -55,7 +57,7 @@ export const CartProvider = ({ children }) => {
         }
       });
 
-      await showSuccess(response.data.message);
+      toast.success(response.data.message)
 
     } catch (error) {
       await showError(error.response?.data?.message || "Something went wrong");
@@ -65,7 +67,6 @@ export const CartProvider = ({ children }) => {
   const getCartItem = async (userId) => {
     try {
       if (!userId) {
-        await showWarning('Please login first to view your cart');
         return;
       }
       const response = await axios.get(`http://localhost:4000/api/cart/${userId}`)
@@ -78,60 +79,70 @@ export const CartProvider = ({ children }) => {
   }
 
   useEffect(() => {
-    if (!userId) {
-      showInfo('Please login to access your shopping cart');
-      return;
-    }
+    const interval = setInterval(() => {
+      const storedId = localStorage.getItem('userId')
+      if (storedId !== userId) {
+        setUserId(storedId)
+      }
+    }, 500)
     getCartItem(userId);
+    return () => clearInterval(interval)
   }, [userId]);
+
 
   // Remove Item from Cart with confirmation
   const removeFromCart = async (id) => {
-    try {
-      const result = await Swal.fire({
-        title: 'Are you sure?',
-        text: `Do you want to remove this product from your cart?`,
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#d33',
-        cancelButtonColor: '#3085d6',
-        confirmButtonText: 'Yes, remove it!',
-        cancelButtonText: 'Cancel'
-      });
+  try {
+    const response = await axios.delete(`http://localhost:4000/api/cart/remove/${id}`);
 
-      if (!result.isConfirmed) return;
-
-      const response = await axios.delete(`http://localhost:4000/api/cart/${id}`);
-
-      // CASE 1 → Quantity reduced
-      if (response.data.cartItem) {
-        setCartItems((prev) =>
-          prev.map((item) =>
-            item._id === id ? { ...item, quantity: response.data.cartItem.quantity } : item
-          )
-        );
-        return await showSuccess(`Quantity updated`);
-      }
-
-      // CASE 2 → Item removed (no cartItem in backend)
-      setCartItems((prev) => prev.filter((item) => item._id !== id));
-      return await showSuccess(`Product has been removed from your cart`);
-
-    } catch (error) {
-      console.error(error);
-      await showError(error.response?.data?.message || "Something went wrong");
+    if (response.data.cartItem) {
+      setCartItems((prev) =>
+        prev.map((item) =>
+          item._id === id ? { ...item, quantity: response.data.cartItem.quantity } : item
+        )
+      );
+       return toast.warn("Quantity updated");
     }
-  };
 
-  const deleteCart=async(cartId)=>{
+    setCartItems((prev) => prev.filter((item) => item._id !== id));
+    toast.error("Product removed from cart");
+
+  } catch (error) {
+    console.error(error);
+    showError(error.response?.data?.message || "Something went wrong");
+  }
+};
+
+
+  const deleteCart = async (cartId) => {
     try {
-      const response = await axios.delete(`http://localhost:4000/api/cart/${cartId}`);
-      setCartItems((prev) => prev.filter((item) => item._id !== cartId));
+      const response = await axios.delete(`http://localhost:4000/api/cart/delete/${cartId}`);
+       Swal.fire({
+            title: "Remove Cart",
+            icon: "warning",
+            showCancelButton: true,
+          }).then((r) => {
+            if (r.isConfirmed) {
+              setCartItems((prev) => prev.filter((item) => item._id !== cartId));
+            }
+          });
     } catch (error) {
       console.error(error?.data?.message);
     }
   }
 
+  const deleteAll = async (userId) => {
+    try {
+      const response = await axios.delete(`http://localhost:4000/api/cart/deleteAll/${userId}`)
+      setCartItems((prev) => prev.filter((item) => item.userId !== userId));
+       toast.success(`cart has been cleared from your cart section`);
+    } catch (error) {
+      console.error(error?.data?.message);
+    }
+  }
+  const clearCart = () => {
+    return setCartItems([])
+  }
 
   return (
     <CartContext.Provider value={{
@@ -139,7 +150,9 @@ export const CartProvider = ({ children }) => {
       addToCart,
       removeFromCart,
       deleteCart,
-      getCartItem
+      getCartItem,
+      clearCart,
+      deleteAll
     }}>
       {children}
     </CartContext.Provider>

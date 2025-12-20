@@ -99,3 +99,4 @@
 
 
 // ------------------------- find first non repeating charector----------
+
